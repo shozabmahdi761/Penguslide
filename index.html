@@ -1,337 +1,212 @@
-<!DOCTYPE html>
-<html lang="hi">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Pengu Slide</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{width:100%;height:100%;background:#1b1020;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:none}
-#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-canvas{width:100%;height:100%;max-width:520px;display:block;background:#000}
-.ui{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:520px;pointer-events:none;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4);z-index:2}
-#hud{top:10px;display:flex;justify-content:space-between;padding:0 14px;font-weight:800;font-size:18px}
-#mapname{top:44px;text-align:center;font-weight:800;font-size:15px}
-#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,10,30,.65);z-index:5}
-.card{background:#fff;color:#2a1d3a;border-radius:26px;padding:24px;width:min(88vw,380px);text-align:center;box-shadow:0 12px 0 rgba(0,0,0,.2)}
-.card h1{font-size:32px;margin-bottom:6px}
-.card p{font-size:15px;margin:6px 0;line-height:1.45}
-.btn{margin-top:14px;display:block;width:100%;padding:15px;border:0;border-radius:40px;background:#ffe600;color:#222;font-weight:900;font-size:20px;box-shadow:0 5px 0 #c9b400;cursor:pointer}
-.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #c9b400}
-.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
-.chip{padding:8px 12px;border-radius:20px;background:#efe6ff;font-weight:700;font-size:14px;cursor:pointer;border:2px solid transparent}
-.chip.on{border-color:#7a3cff;background:#e0d0ff}
-.hide{display:none!important}
-</style>
-</head>
-<body>
-<div id="wrap"><canvas id="c"></canvas></div>
-<div class="ui" id="hud"><span id="score">0 m</span><span id="fish">🐟 0</span><span id="lvl">Map 1/30</span></div>
-<div class="ui" id="mapname"></div>
-
-<div id="overlay">
-  <div class="card" id="menu">
-    <h1>🐧 Pengu Slide</h1>
-    <p>फिसलो, कूदो, मछली इकट्ठा करो!<br>30 मैप्स • 30 देश</p>
-    <p><b>कंट्रोल:</b> बाएँ/दाएँ टैप = लेन बदलो<br>ऊपर स्वाइप या Space = कूदो</p>
-    <p>अपना पेंगुइन चुनो:</p>
-    <div class="row" id="skins"></div>
-    <button class="btn" id="play">Play Game</button>
-  </div>
-  <div class="card hide" id="over">
-    <h1 id="overTitle">Game Over</h1>
-    <p id="overText"></p>
-    <button class="btn" id="again">Play Again</button>
-  </div>
-</div>
-
-<script>
-// ============ मैप्स: 30 देश ============
-// sky = [ऊपर, नीचे], ground = ज़मीन, lane = रास्ता, obs = रुकावट का प्रकार
-const MAPS = [
- {n:"India",      sky:["#ff9a3c","#ffd89b"], ground:"#d9a441", lane:"#b8803a", obs:"palace"},
- {n:"Egypt",      sky:["#f7b267","#fde4a8"], ground:"#e3b768", lane:"#c9974a", obs:"pyramid"},
- {n:"Kenya",      sky:["#ff7b39","#ffd27a"], ground:"#c9a24d", lane:"#a8803a", obs:"tree"},
- {n:"Japan",      sky:["#ffb3c7","#ffe5ec"], ground:"#8fcf8a", lane:"#c9b49a", obs:"torii"},
- {n:"China",      sky:["#ff6b6b","#ffd6a5"], ground:"#9fcf7a", lane:"#b59a78", obs:"pagoda"},
- {n:"France",     sky:["#8ec5ff","#e8f4ff"], ground:"#9bd97a", lane:"#c7b8a0", obs:"tower"},
- {n:"Italy",      sky:["#7fd0ff","#fff3d6"], ground:"#a8d878", lane:"#cfae86", obs:"colosseum"},
- {n:"UK",         sky:["#9fb4c7","#dfe7ee"], ground:"#79b86a", lane:"#9b9b9b", obs:"bigben"},
- {n:"Germany",    sky:["#8ba8d9","#dbe6f7"], ground:"#6fae62", lane:"#a0a0a0", obs:"castle"},
- {n:"Spain",      sky:["#ff8a5c","#ffe0a3"], ground:"#d9b05a", lane:"#bd8f45", obs:"arch"},
- {n:"Russia",     sky:["#9ec5ff","#f0f7ff"], ground:"#eef6ff", lane:"#c7d9ee", obs:"onion"},
- {n:"Turkey",     sky:["#ffa07a","#ffe3b3"], ground:"#d8b878", lane:"#bb9a5e", obs:"mosque"},
- {n:"UAE",        sky:["#ffb86b","#ffe9b8"], ground:"#e9c98a", lane:"#cfab68", obs:"burj"},
- {n:"Saudi Arabia",sky:["#ffa94d","#ffe3a0"],ground:"#e6bf7a", lane:"#c99a50", obs:"cactus"},
- {n:"Pakistan",   sky:["#ffa45c","#ffe0a0"], ground:"#c7b05a", lane:"#a8903f", obs:"minar"},
- {n:"Nepal",      sky:["#8fd0ff","#f0faff"], ground:"#e8f2ff", lane:"#bcd3ea", obs:"peak"},
- {n:"Thailand",   sky:["#ffa1c9","#ffe1ef"], ground:"#7ccf7a", lane:"#c4a77c", obs:"temple"},
- {n:"Indonesia",  sky:["#ff9966","#ffe0b8"], ground:"#5fbf6a", lane:"#a98a5a", obs:"volcano"},
- {n:"Australia",  sky:["#ff8f4d","#ffd9a0"], ground:"#d98b4a", lane:"#b86f35", obs:"rock"},
- {n:"New Zealand",sky:["#7fd6ff","#e6fbff"], ground:"#5ec26a", lane:"#9ab08a", obs:"peak"},
- {n:"USA",        sky:["#6fb6ff","#e3f1ff"], ground:"#8ccf7f", lane:"#8c8c8c", obs:"liberty"},
- {n:"Canada",     sky:["#88c9ff","#f2fbff"], ground:"#f4faff", lane:"#c9dff0", obs:"pine"},
- {n:"Mexico",     sky:["#ff9b54","#ffe1a6"], ground:"#d9b36a", lane:"#b98f48", obs:"pyramid"},
- {n:"Brazil",     sky:["#4fc3f7","#fff3b0"], ground:"#4fbf6a", lane:"#c4a46a", obs:"christ"},
- {n:"Argentina",  sky:["#7ec8ff","#eaf7ff"], ground:"#8fcf7a", lane:"#b8a487", obs:"obelisk"},
- {n:"Peru",       sky:["#ffa86b","#ffe5b5"], ground:"#b8a46a", lane:"#98844a", obs:"machu"},
- {n:"South Africa",sky:["#ff9e5e","#ffe1a8"],ground:"#c8b060", lane:"#a8903f", obs:"tree"},
- {n:"Morocco",    sky:["#ff8f6b","#ffd9b0"], ground:"#e0b075", lane:"#c08f50", obs:"arch"},
- {n:"Greece",     sky:["#5fc1ff","#f0fbff"], ground:"#e8e2d0", lane:"#cfc7ae", obs:"column"},
- {n:"Antarctica", sky:["#a8d8ff","#f5fbff"], ground:"#f5fbff", lane:"#d4e8f5", obs:"iceberg"}
-];
-
-// ============ कैरेक्टर स्किन्स ============
-const SKINS = [
- {name:"Pengu",  body:"#2b2b3a", belly:"#ffffff", beak:"#ffb020", cheek:"#ff9bb5", hat:null},
- {name:"Bubblegum",body:"#ff7eb6",belly:"#fff0f7",beak:"#ffd23f",cheek:"#ffffff",hat:"#7a3cff"},
- {name:"Ice",    body:"#4aa8ff", belly:"#eaf6ff", beak:"#ffb020", cheek:"#ff9bb5", hat:"#ff5252"},
- {name:"Gold",   body:"#e0a800", belly:"#fff6cf", beak:"#ff7a00", cheek:"#ff9bb5", hat:"#2b2b3a"}
-];
-let skinIdx = 0;
-
-// ============ सेटअप ============
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let W=0,H=0,DPR=1;
-function resize(){
-  DPR = Math.min(window.devicePixelRatio||1, 2);
-  const r = cv.getBoundingClientRect();
-  W = r.width; H = r.height;
-  cv.width = W*DPR; cv.height = H*DPR;
-  ctx.setTransform(DPR,0,0,DPR,0,0);
-}
-window.addEventListener('resize', resize); resize();
-
-const $ = id => document.getElementById(id);
-const skinsEl = $('skins');
-SKINS.forEach((s,i)=>{
-  const d = document.createElement('div');
-  d.className = 'chip' + (i===0?' on':'');
-  d.textContent = s.name;
-  d.onclick = ()=>{ skinIdx=i; [...skinsEl.children].forEach((c,j)=>c.classList.toggle('on',j===i)); };
-  skinsEl.appendChild(d);
-});
-
-// ============ गेम स्टेट ============
-let state = "menu";            // menu | play | over | win
-let mapIdx = 0, dist = 0, fish = 0, speed = 0, lane = 1, targetLane = 1;
-let px = 0, py = 0, vy = 0, onGround = true;
-let obstacles = [], coins = [], particles = [];
-let spawnT = 0, mapLen = 600;  // हर मैप की लंबाई (मीटर)
-let boostT = 0, shake = 0, t = 0;
-const LANES = 3;
-
-function startGame(){
-  mapIdx = 0; fish = 0; dist = 0; resetMap();
-  state = "play";
-  $('overlay').classList.add('hide');
-  last = performance.now();
-}
-function resetMap(){
-  obstacles = []; coins = []; particles = [];
-  dist = 0; lane = 1; targetLane = 1; px = 0; py = 0; vy = 0; onGround = true;
-  speed = 6 + mapIdx*0.18; spawnT = 0; boostT = 0;
-  mapLen = 500 + mapIdx*15;
-  $('lvl').textContent = "Map " + (mapIdx+1) + "/30";
-  $('mapname').textContent = "🌍 " + MAPS[mapIdx].n;
-}
-function endGame(win){
-  state = win ? "win" : "over";
-  $('overlay').classList.remove('hide');
-  $('menu').classList.add('hide');
-  $('over').classList.remove('hide');
-  $('overTitle').textContent = win ? "🎉 तुमने सारे 30 देश जीत लिए!" : "Oops! टकरा गए";
-  $('overText').textContent = (win ? "" : MAPS[mapIdx].n + " में रुक गए. ") + "मछलियाँ: " + fish + " • Map " + (mapIdx+1) + "/30";
-}
-$('play').onclick = startGame;
-$('again').onclick = startGame;
-
-// ============ कंट्रोल ============
-function moveLane(d){ targetLane = Math.max(0, Math.min(LANES-1, targetLane+d)); }
-function jump(){ if(onGround && state==="play"){ vy = 11; onGround = false; sfx(520,.08); } }
-window.addEventListener('keydown', e=>{
-  if(e.key==="ArrowLeft"||e.key==="a") moveLane(-1);
-  if(e.key==="ArrowRight"||e.key==="d") moveLane(1);
-  if(e.key===" "||e.key==="ArrowUp"||e.key==="w"){ e.preventDefault(); jump(); }
-});
-let tx=0, ty=0, tt=0;
-cv.addEventListener('touchstart', e=>{ const p=e.touches[0]; tx=p.clientX; ty=p.clientY; tt=Date.now(); }, {passive:true});
-cv.addEventListener('touchend', e=>{
-  const p=e.changedTouches[0], dx=p.clientX-tx, dy=p.clientY-ty;
-  if(dy < -30 && Math.abs(dy) > Math.abs(dx)) { jump(); return; }
-  const r = cv.getBoundingClientRect();
-  moveLane((p.clientX - r.left) < r.width/2 ? -1 : 1);
-}, {passive:true});
-
-// ============ आवाज़ ============
-let AC=null;
-function sfx(f,d){
-  try{
-    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
-    const o=AC.createOscillator(), g=AC.createGain();
-    o.type="triangle"; o.frequency.value=f; g.gain.value=.08;
-    o.connect(g); g.connect(AC.destination); o.start();
-    g.gain.exponentialRampToValueAtTime(.0001, AC.currentTime+d); o.stop(AC.currentTime+d);
-  }catch(e){}
-}
-
-// ============ प्रोजेक्शन (3D जैसा रास्ता) ============
-// z: 0 = पेंगुइन के पास, 1 = दूर क्षितिज
-function proj(laneX, z){
-  const horizon = H*0.30, bottom = H*0.88;
-  const y = bottom + (horizon-bottom)*z;
-  const scale = 1 - z*0.82;
-  const roadHalf = W*0.42*scale;
-  const x = W/2 + (laneX-1)*(roadHalf*0.62);
-  return {x, y, s:scale};
-}
-
-// ============ स्पॉन ============
-const OBS_KINDS = ["hurdle","building","rock"];
-function spawn(){
-  const n = Math.random()<0.25 ? 2 : 1;
-  const used = [];
-  for(let i=0;i<n;i++){
-    let l; do{ l = Math.floor(Math.random()*LANES);}while(used.includes(l));
-    used.push(l);
-    const kind = OBS_KINDS[Math.floor(Math.random()*OBS_KINDS.length)];
-    obstacles.push({lane:l, d:dist+70, kind});
+  // पेट
+  ctx.fillStyle=sk.belly; ctx.beginPath(); ctx.ellipse(0,-s*0.24,s*0.30,s*0.38,0,0,7); ctx.fill();
+  // आँखें
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath(); ctx.arc(-s*0.16,-s*0.56,s*0.11,0,7); ctx.arc(s*0.16,-s*0.56,s*0.11,0,7); ctx.fill();
+  ctx.fillStyle="#1a1a24";
+  ctx.beginPath(); ctx.arc(-s*0.15,-s*0.56,s*0.055,0,7); ctx.arc(s*0.17,-s*0.56,s*0.055,0,7); ctx.fill();
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath(); ctx.arc(-s*0.17,-s*0.58,s*0.022,0,7); ctx.arc(s*0.15,-s*0.58,s*0.022,0,7); ctx.fill();
+  // गाल (cheek)
+  ctx.fillStyle=sk.cheek; ctx.globalAlpha=0.75;
+  ctx.beginPath(); ctx.ellipse(-s*0.26,-s*0.44,s*0.08,s*0.05,0,0,7); ctx.ellipse(s*0.26,-s*0.44,s*0.08,s*0.05,0,0,7); ctx.fill();
+  ctx.globalAlpha=1;
+  // चोंच
+  ctx.fillStyle=sk.beak;
+  ctx.beginPath(); ctx.moveTo(-s*0.10,-s*0.46); ctx.lineTo(s*0.10,-s*0.46); ctx.lineTo(0,-s*0.35); ctx.closePath(); ctx.fill();
+  // टोपी (यदि चुनी गई हो)
+  if(sk.hat){
+    ctx.fillStyle=sk.hat;
+    ctx.beginPath(); ctx.arc(0,-s*0.66,s*0.24,Math.PI,0); ctx.fill();
+    ctx.fillRect(-s*0.28,-s*0.68,s*0.56,s*0.07);
+    ctx.fillStyle="#ffe600";
+    ctx.beginPath(); ctx.arc(0,-s*0.92,s*0.08,0,7); ctx.fill();
   }
-  // मछलियाँ
-  if(Math.random()<0.8){
-    let l; do{ l = Math.floor(Math.random()*LANES);}while(used.length>=2 && used.includes(l));
-    for(let k=0;k<4;k++) coins.push({lane:l, d:dist+60+k*4, got:false});
-  }
-  // रैंप (स्पीड बूस्ट)
-  if(Math.random()<0.18){
-    let l = Math.floor(Math.random()*LANES);
-    obstacles.push({lane:l, d:dist+78, kind:"ramp"});
-  }
+  ctx.restore();
 }
 
-// ============ ड्रॉइंग हेल्पर्स ============
-function rr(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
-
-function drawSky(m){
-  const g = ctx.createLinearGradient(0,0,0,H*0.45);
-  g.addColorStop(0,m.sky[0]); g.addColorStop(1,m.sky[1]);
-  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-  // सूरज
-  const sg = ctx.createRadialGradient(W/2,H*0.30,5,W/2,H*0.30,W*0.2);
-  sg.addColorStop(0,"rgba(255,240,200,.95)"); sg.addColorStop(1,"rgba(255,200,120,0)");
-  ctx.fillStyle=sg; ctx.fillRect(0,0,W,H*0.5);
-  ctx.fillStyle="rgba(255,235,190,.95)";
-  ctx.beginPath(); ctx.arc(W/2,H*0.30,W*0.075,0,7); ctx.fill();
-  // ज़मीन
-  ctx.fillStyle=m.ground; ctx.fillRect(0,H*0.30,W,H*0.7);
-  // दूर की पहाड़ियाँ
-  ctx.fillStyle="rgba(0,0,0,.10)";
-  ctx.beginPath(); ctx.moveTo(0,H*0.30);
-  for(let x=0;x<=W;x+=20) ctx.lineTo(x, H*0.30 - 14 - Math.sin(x*0.02+mapIdx)*10);
-  ctx.lineTo(W,H*0.30); ctx.fill();
-}
-
-function drawRoad(m){
-  const a = proj(1,0), b = proj(1,1);
-  const wBot = W*0.42, wTop = W*0.42*0.18;
-  ctx.fillStyle = m.lane;
-  ctx.beginPath();
-  ctx.moveTo(W/2-wBot, a.y); ctx.lineTo(W/2+wBot, a.y);
-  ctx.lineTo(W/2+wTop, b.y); ctx.lineTo(W/2-wTop, b.y); ctx.fill();
-  // लेन की धारियाँ (चलती हुई)
-  ctx.strokeStyle="rgba(255,255,255,.35)"; ctx.lineWidth=3;
-  for(let k=0;k<12;k++){
-    const z0 = ((k + (dist*0.12)%1)/12);
-    const z1 = z0 + 0.04;
-    if(z1>1) continue;
-    [0.5,1.5].forEach(off=>{
-      const p0 = proj(off,z0), p1 = proj(off,z1);
-      ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y); ctx.stroke();
+// ============ कण (Particles) ============
+function addBurst(x,y,color,count=10){
+  for(let i=0;i<count;i++){
+    const ang = Math.random()*Math.PI*2;
+    const spd = 1.5 + Math.random()*4;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang)*spd,
+      vy: Math.sin(ang)*spd - 1.5,
+      r: 3 + Math.random()*4,
+      life: 1,
+      color
     });
   }
 }
 
-function drawObstacle(o, z){
-  const p = proj(o.lane, z), s = p.s, m = MAPS[mapIdx];
-  const w = 70*s, h = 70*s;
-  ctx.save(); ctx.translate(p.x,p.y);
-  if(o.kind==="ramp"){
-    ctx.fillStyle="#ffc928"; ctx.beginPath();
-    ctx.moveTo(-w*0.7,0); ctx.lineTo(w*0.7,0); ctx.lineTo(w*0.55,-h*0.35); ctx.lineTo(-w*0.55,-h*0.35); ctx.fill();
-    ctx.fillStyle="#3a2a10";
-    for(let i=0;i<3;i++){ ctx.beginPath(); ctx.moveTo(-w*0.45,-h*(0.05+i*0.1)); ctx.lineTo(0,-h*(0.12+i*0.1)); ctx.lineTo(w*0.45,-h*(0.05+i*0.1)); ctx.lineTo(w*0.45,-h*(0.09+i*0.1)); ctx.lineTo(0,-h*(0.16+i*0.1)); ctx.lineTo(-w*0.45,-h*(0.09+i*0.1)); ctx.fill(); }
-  } else if(o.kind==="hurdle"){
-    ctx.fillStyle="#fff"; rr(-w*0.7,-h*0.45,w*1.4,h*0.14,4*s); ctx.fill();
-    ctx.fillStyle="#ff4d4d"; rr(-w*0.7,-h*0.45,w*0.35,h*0.14,4*s); ctx.fill(); rr(w*0.0,-h*0.45,w*0.35,h*0.14,4*s); ctx.fill();
-    ctx.fillStyle="#555"; ctx.fillRect(-w*0.65,-h*0.45,w*0.1,h*0.45); ctx.fillRect(w*0.55,-h*0.45,w*0.1,h*0.45);
-  } else if(o.kind==="rock"){
-    ctx.fillStyle="#7d7d8a"; ctx.beginPath(); ctx.ellipse(0,-h*0.2,w*0.6,h*0.28,0,0,7); ctx.fill();
-    ctx.fillStyle="rgba(255,255,255,.2)"; ctx.beginPath(); ctx.ellipse(-w*0.15,-h*0.28,w*0.2,h*0.1,0,0,7); ctx.fill();
-  } else { drawLandmark(m.obs, w, h); }
-  ctx.restore();
-}
-
-// हर देश की बिल्डिंग / लैंडमार्क
-function drawLandmark(k,w,h){
-  const f=(c)=>ctx.fillStyle=c;
-  switch(k){
-   case "pyramid": f("#e8c070"); tri(-w*0.7,0,w*0.7,0,0,-h*1.0); f("#c9a050"); tri(0,-h*1.0,w*0.7,0,0,0); break;
-   case "tower": f("#6b6f7a"); tri(-w*0.45,0,w*0.45,0,0,-h*1.3); f("#8a8f9c"); ctx.fillRect(-w*0.12,-h*0.7,w*0.24,h*0.7); break;
-   case "bigben": f("#c9a56a"); ctx.fillRect(-w*0.25,-h*1.2,w*0.5,h*1.2); f("#fff"); ctx.beginPath(); ctx.arc(0,-h*0.9,w*0.16,0,7); ctx.fill(); f("#3a5a7a"); tri(-w*0.28,-h*1.2,w*0.28,-h*1.2,0,-h*1.5); break;
-   case "torii": f("#e53935"); ctx.fillRect(-w*0.6,-h*0.9,w*0.14,h*0.9); ctx.fillRect(w*0.46,-h*0.9,w*0.14,h*0.9); ctx.fillRect(-w*0.75,-h*0.95,w*1.5,h*0.14); ctx.fillRect(-w*0.55,-h*0.7,w*1.1,h*0.1); break;
-   case "pagoda": for(let i=0;i<3;i++){ f(i%2?"#b71c1c":"#e53935"); ctx.fillRect(-w*(0.4-i*0.08),-h*(0.4+i*0.35),w*(0.8-i*0.16),h*0.28); f("#3a2a1a"); tri(-w*(0.55-i*0.1),-h*(0.4+i*0.35),w*(0.55-i*0.1),-h*(0.4+i*0.35),0,-h*(0.55+i*0.35)); } break;
-   case "palace": f("#fff3e0"); ctx.fillRect(-w*0.6,-h*0.6,w*1.2,h*0.6); f("#fff"); ctx.beginPath(); ctx.arc(0,-h*0.6,w*0.4,Math.PI,0); ctx.fill(); f("#ffb74d"); tri(-w*0.06,-h*1.0,w*0.06,-h*1.0,0,-h*1.2); break;
-   case "colosseum": f("#d9b88a"); ctx.fillRect(-w*0.75,-h*0.7,w*1.5,h*0.7); f("#8a6a42"); for(let i=0;i<5;i++){ ctx.beginPath(); ctx.arc(-w*0.6+i*w*0.3,-h*0.25,w*0.1,Math.PI,0); ctx.fill(); ctx.beginPath(); ctx.arc(-w*0.6+i*w*0.3,-h*0.55,w*0.1,Math.PI,0); ctx.fill(); } break;
-   case "castle": f("#b0b4bd"); ctx.fillRect(-w*0.6,-h*0.7,w*1.2,h*0.7); ctx.fillRect(-w*0.7,-h*1.0,w*0.3,h*1.0); ctx.fillRect(w*0.4,-h*1.0,w*0.3,h*1.0); f("#c0392b"); tri(-w*0.75,-h*1.0,-w*0.35,-h*1.0,-w*0.55,-h*1.25); tri(w*0.35,-h*1.0,w*0.75,-h*1.0,w*0.55,-h*1.25); break;
-   case "arch": f("#d2a46a"); ctx.fillRect(-w*0.7,-h*0.9,w*1.4,h*0.9); ctx.globalCompositeOperation="destination-out"; ctx.beginPath(); ctx.arc(0,-h*0.35,w*0.3,Math.PI,0); ctx.fillRect(-w*0.3,-h*0.35,w*0.6,h*0.35); ctx.fill(); ctx.globalCompositeOperation="source-over"; break;
-   case "onion": f("#fff"); ctx.fillRect(-w*0.4,-h*0.6,w*0.8,h*0.6); for(let i=-1;i<=1;i++){ f(["#e53935","#1e88e5","#43a047"][i+1]); ctx.beginPath(); ctx.ellipse(i*w*0.3,-h*0.85,w*0.18,h*0.3,0,0,7); ctx.fill(); } break;
-   case "mosque": f("#f5f5f5"); ctx.fillRect(-w*0.55,-h*0.5,w*1.1,h*0.5); f("#4aa8c8"); ctx.beginPath(); ctx.arc(0,-h*0.5,w*0.4,Math.PI,0); ctx.fill(); f("#f5f5f5"); ctx.fillRect(-w*0.75,-h*1.1,w*0.12,h*1.1); ctx.fillRect(w*0.63,-h*1.1,w*0.12,h*1.1); break;
-   case "burj": f("#9ec5e8"); tri(-w*0.25,0,w*0.25,0,0,-h*1.6); f("#cfe4f5"); tri(0,-h*1.6,w*0.25,0,0,0); break;
-   case "cactus": f("#3f9b4a"); rr(-w*0.12,-h*0.9,w*0.24,h*0.9,8*0.6); ctx.fill(); rr(-w*0.4,-h*0.6,w*0.2,h*0.3,6); ctx.fill(); rr(w*0.2,-h*0.7,w*0.2,h*0.3,6); ctx.fill(); break;
-   case "minar": f("#f0f0f0"); ctx.fillRect(-w*0.15,-h*1.3,w*0.3,h*1.3); f("#2e7d32"); tri(-w*0.2,-h*1.3,w*0.2,-h*1.3,0,-h*1.55); break;
-   case "peak": f("#9aa7b8"); tri(-w*0.8,0,w*0.8,0,0,-h*1.2); f("#fff"); tri(-w*0.25,-h*0.85,w*0.25,-h*0.85,0,-h*1.2); break;
-   case "temple": f("#f9c74f"); for(let i=0;i<3;i++){ tri(-w*(0.6-i*0.15),-h*(i*0.35),w*(0.6-i*0.15),-h*(i*0.35),0,-h*(0.4+i*0.35)); } break;
-   case "volcano": f("#6d4c41"); tri(-w*0.8,0,w*0.8,0,0,-h*1.0); f("#ff7043"); tri(-w*0.15,-h*0.9,w*0.15,-h*0.9,0,-h*1.0); break;
-   case "rock": f("#c0602a"); ctx.beginPath(); ctx.ellipse(0,-h*0.3,w*0.8,h*0.35,0,0,7); ctx.fill(); break;
-   case "liberty": f("#6cc5a8"); ctx.fillRect(-w*0.15,-h*1.0,w*0.3,h*1.0); ctx.beginPath(); ctx.arc(0,-h*1.05,w*0.16,0,7); ctx.fill(); f("#ffd54f"); tri(-w*0.2,-h*1.2,w*0.2,-h*1.2,0,-h*1.4); break;
-   case "pine": f("#2e7d4f"); tri(-w*0.5,0,w*0.5,0,0,-h*0.7); tri(-w*0.4,-h*0.4,w*0.4,-h*0.4,0,-h*1.0); f("#5d4037"); ctx.fillRect(-w*0.06,0,w*0.12,h*0.12); break;
-   case "christ": f("#e8efe8"); ctx.fillRect(-w*0.08,-h*1.1,w*0.16,h*1.1); ctx.fillRect(-w*0.5,-h*0.95,w*1.0,h*0.12); ctx.beginPath(); ctx.arc(0,-h*1.2,w*0.1,0,7); ctx.fill(); break;
-   case "obelisk": f("#e8e8ee"); tri(-w*0.15,-h*1.3,w*0.15,-h*1.3,0,-h*1.5); ctx.fillRect(-w*0.15,-h*1.3,w*0.3,h*1.3); break;
-   case "machu": f("#8aa86a"); tri(-w*0.8,0,w*0.8,0,0,-h*0.9); f("#b8a47a"); for(let i=0;i<4;i++) ctx.fillRect(-w*(0.6-i*0.12),-h*(0.1+i*0.15),w*(1.2-i*0.24),h*0.1); break;
-   case "tree": f("#6b4a2b"); ctx.fillRect(-w*0.06,-h*0.8,w*0.12,h*0.8); f("#4f8a3a"); ctx.beginPath(); ctx.ellipse(0,-h*0.9,w*0.7,h*0.18,0,0,7); ctx.fill(); break;
-   case "column": f("#f0ece0"); ctx.fillRect(-w*0.18,-h*1.0,w*0.36,h*1.0); ctx.fillRect(-w*0.3,-h*1.05,w*0.6,h*0.1); ctx.fillRect(-w*0.3,-h*0.05,w*0.6,h*0.1); break;
-   case "iceberg": f("#d6f0ff"); tri(-w*0.7,0,w*0.7,0,-w*0.1,-h*1.0); f("#fff"); tri(-w*0.1,-h*1.0,w*0.7,0,w*0.1,0); break;
-   default: f("#888"); ctx.fillRect(-w*0.4,-h*0.8,w*0.8,h*0.8);
+function drawParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life -= 0.04;
+    if(p.life <= 0){ particles.splice(i,1); continue; }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill();
+    ctx.restore();
   }
 }
-function tri(x1,y1,x2,y2,x3,y3){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.lineTo(x3,y3); ctx.closePath(); ctx.fill(); }
 
-function drawFish(c,z){
-  const p = proj(c.lane,z), s = p.s*34;
-  ctx.save(); ctx.translate(p.x,p.y-s*1.1+Math.sin(t*6+c.d)*3);
-  ctx.fillStyle="#4fc3f7"; ctx.beginPath(); ctx.ellipse(0,0,s*0.6,s*0.32,0,0,7); ctx.fill();
-  tri(s*0.5,0,s*0.95,-s*0.3,s*0.95,s*0.3);
-  ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(-s*0.3,-s*0.06,s*0.1,0,7); ctx.fill();
-  ctx.fillStyle="#222"; ctx.beginPath(); ctx.arc(-s*0.3,-s*0.06,s*0.05,0,7); ctx.fill();
+// ============ अपडेट और गेम लूप ============
+let last = performance.now();
+
+function update(dt){
+  t += dt;
+  if(state !== "play") return;
+
+  if(boostT > 0){
+    boostT -= dt;
+    if(boostT < 0) boostT = 0;
+  }
+  if(shake > 0){
+    shake = Math.max(0, shake - dt*25);
+  }
+
+  const baseSpd = 6 + mapIdx*0.18 + Math.min(8, dist*0.008);
+  const curSpd = baseSpd * (boostT > 0 ? 1.55 : 1);
+  speed = curSpd;
+  dist += curSpd * dt * 3.2;
+
+  // लेन स्मूद मूवमेंट
+  lane += (targetLane - lane) * Math.min(1, dt*14);
+
+  // कूद और गुरुत्वाकर्षण
+  if(!onGround){
+    py += vy * dt * 28;
+    vy -= 28 * dt;
+    if(py <= 0){
+      py = 0; vy = 0; onGround = true;
+    }
+  }
+
+  // स्पॉन टाइमर
+  spawnT -= dt * (curSpd / 7);
+  if(spawnT <= 0){
+    spawn();
+    spawnT = Math.max(0.55, 1.25 - mapIdx*0.015);
+  }
+
+  // बाधाओं (Obstacles) की जाँच
+  for(let i=obstacles.length-1;i>=0;i--){
+    const o = obstacles[i];
+    const rel = o.d - dist;
+    if(rel < -6){ obstacles.splice(i,1); continue; }
+
+    // पेंगुइन के पास होने पर टक्कर / रैंप
+    if(Math.abs(rel) < 2.2 && Math.abs(o.lane - lane) < 0.36){
+      if(o.kind === "ramp"){
+        boostT = 1.6;
+        vy = Math.max(vy, 8.5);
+        onGround = false;
+        sfx(740, 0.14);
+        const p = proj(lane, 0.08);
+        addBurst(p.x, p.y, "#ffe600", 14);
+        obstacles.splice(i,1);
+        continue;
+      }
+      // कूदकर बाधा पार करना (hurdle और rock के लिए)
+      const clearance = (o.kind === "hurdle") ? 14 : 18;
+      if(py < clearance){
+        shake = 10;
+        sfx(160, 0.25);
+        const p = proj(lane, 0.05);
+        addBurst(p.x, p.y - py, "#ff5252", 18);
+        endGame(false);
+        return;
+      }
+    }
+  }
+
+  // मछलियों की जाँच
+  for(let i=coins.length-1;i>=0;i--){
+    const c = coins[i];
+    const rel = c.d - dist;
+    if(rel < -6){ coins.splice(i,1); continue; }
+    if(!c.got && Math.abs(rel) < 2.5 && Math.abs(c.lane - lane) < 0.42 && py < 45){
+      c.got = true;
+      fish++;
+      sfx(880, 0.07);
+      const p = proj(c.lane, Math.max(0, rel/80));
+      addBurst(p.x, p.y - 20, "#4fc3f7", 8);
+      coins.splice(i,1);
+    }
+  }
+
+  // मैप पूरा होने पर अगले देश में जाएँ
+  if(dist >= mapLen){
+    sfx(990, 0.2);
+    if(mapIdx + 1 >= MAPS.length){
+      endGame(true);
+      return;
+    } else {
+      mapIdx++;
+      resetMap();
+    }
+  }
+
+  // HUD अपडेट
+  $('score').textContent = Math.floor(dist) + " m";
+  $('fish').textContent = "🐟 " + fish;
+}
+
+function draw(){
+  const m = MAPS[mapIdx];
+  ctx.save();
+  if(shake > 0){
+    ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+  }
+
+  drawSky(m);
+  drawRoad(m);
+
+  // दूर से पास (z: 1 -> 0) क्रम में मछलियाँ और बाधाएँ बनाएँ
+  const renderList = [];
+  obstacles.forEach(o=>{
+    const z = (o.d - dist) / 80;
+    if(z >= 0 && z <= 1) renderList.push({z, type:"obs", item:o});
+  });
+  coins.forEach(c=>{
+    if(c.got) return;
+    const z = (c.d - dist) / 80;
+    if(z >= 0 && z <= 1) renderList.push({z, type:"fish", item:c});
+  });
+  renderList.sort((a,b)=> b.z - a.z);
+
+  renderList.forEach(entry=>{
+    if(entry.type === "obs") drawObstacle(entry.item, entry.z);
+    else drawFish(entry.item, entry.z);
+  });
+
+  // पेंगुइन बनाएँ
+  const pBase = proj(lane, 0.06);
+  const penguScale = Math.min(W, H) * 0.14;
+  const tilt = (targetLane - lane) * 0.22 + (boostT > 0 ? -0.08 : 0);
+  drawPengu(pBase.x, pBase.y - py*1.8, penguScale, !onGround, tilt);
+
+  drawParticles();
   ctx.restore();
 }
 
-// ============ क्यूट पेंगुइन ============
-function drawPengu(x,y,s,jumping,tilt){
-  const sk = SKINS[skinIdx];
-  ctx.save(); ctx.translate(x,y); ctx.rotate(tilt);
-  // परछाई
-  ctx.fillStyle="rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(0,s*0.28 + (jumping?py*0.6:0),s*0.55,s*0.14,0,0,7); ctx.fill();
-  // नीला ट्यूब
-  ctx.fillStyle="#2f8bff"; ctx.beginPath(); ctx.ellipse(0,s*0.15,s*0.62,s*0.26,0,0,7); ctx.fill();
-  ctx.fillStyle="#6cb6ff"; ctx.beginPath(); ctx.ellipse(0,s*0.10,s*0.50,s*0.17,0,0,7); ctx.fill();
-  // पैर
-  ctx.fillStyle=sk.beak; ctx.beginPath(); ctx.ellipse(-s*0.22,s*0.10,s*0.13,s*0.07,0,0,7); ctx.ellipse(s*0.22,s*0.10,s*0.13,s*0.07,0,0,7); ctx.fill();
-  // शरीर
-  ctx.fillStyle=sk.body; ctx.beginPath(); ctx.ellipse(0,-s*0.30,s*0.46,s*0.52,0,0,7); ctx.fill();
-  // पंख
-  const flap = Math.sin(t*10)*0.2;
-  ctx.save(); ctx.translate(-s*0.42,-s*0.25); ctx.rotate(0.5+flap); ctx.beginPath(); ctx.ellipse(0,0,s*0.12,s*0.28,0,0,7); ctx.fill(); ctx.restore();
-  ctx.save(); ctx.translate(s*0.42,-s*0.25); ctx.rotate(-0.5-flap); ctx.beginPath(); ctx.ellipse(0,0,s*0.12,s*0.28,0,0,7); ctx.fill(); ctx.restore();
-  // पेट
-  ctx.fillStyle=sk.belly; ctx.beginPath(); ctx.ellipse(0,-s*0
+function loop(now){
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// शुरुआती दृश्य
+$('lvl').textContent = "Map 1/" + MAPS.length;
+$('mapname').textContent = "🌍 " + MAPS[0].n;
+requestAnimationFrame(loop);
+</script>
+</body>
+    </html>
+      
